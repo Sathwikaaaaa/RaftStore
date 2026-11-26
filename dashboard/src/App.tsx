@@ -683,10 +683,10 @@ const [isBursting, setIsBursting] = useState(false);
                           <span className="text-slate-500">Key:</span>
                           <span className="col-span-2 font-mono text-slate-800">{kvResult.key}</span>
 
-                          {kvResult.op === 'PUT' && (
+                          {(kvResult.op === 'PUT' || kvResult.op === 'GET') && (
                             <>
                               <span className="text-slate-500">Value:</span>
-                              <span className="col-span-2 font-mono text-slate-800 truncate">
+                              <span className="col-span-2 font-mono text-slate-800 break-all">
                                 {kvResult.value}
                               </span>
                             </>
