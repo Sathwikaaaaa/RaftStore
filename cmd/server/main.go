@@ -90,7 +90,7 @@ func main() {
 	mux.Handle("/metrics", metricsHandler)
 
 	// Mount new React Dashboard API endpoints
-	dashAPI := api.NewDashboardAPI(node)
+	dashAPI := api.NewDashboardAPI(node, raftServer)
 	mux.HandleFunc("/api/status", dashAPI.StatusHandler)
 	mux.HandleFunc("/api/fault", dashAPI.FaultHandler)
 	mux.HandleFunc("/api/kv", dashAPI.KvHandler) 

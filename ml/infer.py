@@ -1,50 +1,60 @@
+import json
 import sys
-import os
-import xgboost as xgb
+import numpy as np
 import pandas as pd
+import xgboost as xgb
 
-def main():
-    if len(sys.argv) < 7:
-        print(100 if len(sys.argv) > 1 and sys.argv[1] == 'batch' else 1)
-        return
-        
-    target_type = sys.argv[1]
-    fallback = 100 if target_type == 'batch' else 1
-    
-    try:
-        model_filename = 'batch_size_model.json' if target_type == 'batch' else 'pipeline_depth_model.json'
-        model_path = os.path.join('ml', 'models', model_filename)
-        
-        if not os.path.exists(model_path):
-            print(fallback)
-            return
+VALID_BATCH = [16, 32, 64, 128, 256]
+VALID_PIPE = [1, 2, 4, 8, 16]
 
-        features = {
-            'total_ops': [float(sys.argv[2])],
-            'throughput_ops_sec': [float(sys.argv[3])],
-            'avg_latency_ms': [float(sys.argv[4])],
-            'p99_latency_ms': [float(sys.argv[5])],
-            'write_amplification': [float(sys.argv[6])]
-        }
-        df = pd.DataFrame(features)
-        
-        model = xgb.XGBRegressor()
-        model.load_model(model_path)
-        
-        pred = model.predict(df)[0]
-        recommended = int(round(pred))
-        
-        # Safety Bounds Validation
-        if target_type == 'batch':
-            if recommended < 10: recommended = 10
-            elif recommended > 500: recommended = 500
-        else:
-            if recommended < 1: recommended = 1
-            elif recommended > 16: recommended = 16
-            
-        print(recommended)
-    except Exception:
-        print(fallback)
+
+def predict(payload: dict) -> dict:
+    with open("ml/models/feature_columns.json", "r") as f:
+        feature_cols = json.load(f)
+
+    avg_val = float(payload.get("avg_value_size", 1024))
+    threads = float(payload.get("client_threads", 4))
+    rep_lat = float(payload.get("replication_latency", 10.0))
+    lag = float(payload.get("follower_lag", 0.0))
+    rtt = float(payload.get("network_rtt", 2.0))
+    cpu = float(payload.get("cpu_utilization", 0.35))
+    mem = float(payload.get("memory_utilization", 0.40))
+    w_type = str(payload.get("workload_type", "A")).upper()
+
+    row = {col: 0.0 for col in feature_cols}
+    row["avg_value_size"] = avg_val
+    row["client_threads"] = threads
+    row["replication_latency"] = rep_lat
+    row["follower_lag"] = lag
+    row["network_rtt"] = rtt
+    row["cpu_utilization"] = cpu
+    row["memory_utilization"] = mem
+    row["bytes_per_thread"] = avg_val / (threads + 1e-5)
+    row["latency_ratio"] = rep_lat / (rtt + 0.1)
+    row["load_pressure"] = threads * cpu
+    row["lag_per_thread"] = lag / (threads + 1e-5)
+
+    w_col = f"workload_type_{w_type}"
+    if w_col in row:
+        row[w_col] = 1.0
+
+    X = pd.DataFrame([row])[feature_cols]
+
+    batch_clf = xgb.XGBClassifier()
+    batch_clf.load_model("ml/models/batch_size_clf.json")
+    batch_idx = int(batch_clf.predict(X)[0])
+
+    pipe_clf = xgb.XGBClassifier()
+    pipe_clf.load_model("ml/models/pipeline_depth_clf.json")
+    pipe_idx = int(pipe_clf.predict(X)[0])
+
+    return {
+        "batch_size": VALID_BATCH[batch_idx],
+        "pipeline_depth": VALID_PIPE[pipe_idx],
+    }
+
 
 if __name__ == "__main__":
-    main()
+    raw = sys.stdin.read().strip()
+    data = json.loads(raw) if raw else {}
+    print(json.dumps(predict(data)))

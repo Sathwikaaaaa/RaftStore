@@ -1,0 +1,19 @@
+[
+  "avg_value_size",
+  "client_threads",
+  "replication_latency",
+  "follower_lag",
+  "network_rtt",
+  "cpu_utilization",
+  "memory_utilization",
+  "bytes_per_thread",
+  "latency_ratio",
+  "load_pressure",
+  "lag_per_thread",
+  "workload_type_A",
+  "workload_type_B",
+  "workload_type_C",
+  "workload_type_D",
+  "workload_type_E",
+  "workload_type_F"
+]
